@@ -58,6 +58,10 @@
             cursor: grabbing;
             z-index: 40;
         }
+        @media (min-width: 768px) {
+            #script-panel { width: var(--script-w, 34%) !important; }
+            body.no-script #script-panel, body.no-script #script-resizer { display: none !important; }
+        }
     </style>
 </head>
 <body class="bg-stone-100 text-stone-800 dark:bg-stone-950 dark:text-stone-200 h-screen w-screen overflow-hidden flex flex-col select-none transition-colors duration-200">
@@ -66,6 +70,18 @@
     <header class="h-12 px-3 bg-white dark:bg-stone-900 border-b border-stone-200 dark:border-stone-800 flex items-center justify-between gap-2 shrink-0 z-30">
         <!-- Marca + Selector de vista móvil -->
         <div class="flex items-center gap-2">
+            <div class="relative" id="file-menu-wrap">
+                <button onclick="toggleFileMenu()" title="Archivo" aria-label="Archivo" class="p-1.5 rounded-lg hover:bg-stone-100 dark:hover:bg-stone-800">
+                    <svg class="w-5 h-5" fill="none" stroke="currentColor" stroke-width="2" viewBox="0 0 24 24"><path d="M4 7h16M4 12h16M4 17h16"/></svg>
+                </button>
+                <div id="file-menu" class="hidden absolute left-0 top-10 z-50 w-56 p-2 rounded-xl shadow-xl text-sm bg-white dark:bg-stone-800 border border-stone-200 dark:border-stone-700">
+                    <input id="project-name" placeholder="Nombre del proyecto" oninput="appState.name = this.value; saveToStorage()" class="w-full mb-1 px-3 py-1.5 rounded-lg text-xs bg-stone-100 dark:bg-stone-900">
+                    <button onclick="askBefore('new')" class="block w-full text-left px-3 py-2 rounded-lg hover:bg-stone-100 dark:hover:bg-stone-700">Nuevo</button>
+                    <button onclick="askBefore('open')" class="block w-full text-left px-3 py-2 rounded-lg hover:bg-stone-100 dark:hover:bg-stone-700">Cargar…</button>
+                    <button onclick="toggleFileMenu(false); exportProjectJSON()" class="block w-full text-left px-3 py-2 rounded-lg hover:bg-stone-100 dark:hover:bg-stone-700">Guardar (Ctrl+S)</button>
+                    <button onclick="toggleFileMenu(false); exportProjectJSON(true)" class="block w-full text-left px-3 py-2 rounded-lg hover:bg-stone-100 dark:hover:bg-stone-700">Guardar como…</button>
+                </div>
+            </div>
             <div class="flex items-center gap-1.5 font-semibold text-sm tracking-tight text-stone-800 dark:text-stone-100">
                 <span class="w-2.5 h-2.5 rounded-full bg-amber-500 inline-block"></span>
                 <span class="hidden sm:inline">MangaBoard</span>
@@ -82,6 +98,7 @@
             </div>
         </div>
 
+        <button onclick="toggleScript()" title="Mostrar u ocultar el guion (G)" class="hidden md:block px-2 py-1 rounded-lg text-xs font-medium bg-stone-100 dark:bg-stone-800">Guion</button>
         <!-- Gestor de Páginas del Capítulo -->
         <div class="flex items-center gap-1 bg-stone-100 dark:bg-stone-800/80 px-1.5 py-1 rounded-xl">
             <div class="px-2 text-xs font-semibold tabular-nums flex items-center gap-1">
@@ -104,7 +121,7 @@
             <div class="h-4 w-px bg-stone-200 dark:bg-stone-700 mx-0.5"></div>
             <button onclick="openExportModal()" title="Exportar / Respaldo" class="px-2.5 py-1.5 rounded-lg bg-stone-800 text-white dark:bg-stone-200 dark:text-stone-900 text-xs font-medium hover:opacity-90 active:scale-95 transition flex items-center gap-1.5">
                 <svg class="w-3.5 h-3.5" fill="none" stroke="currentColor" stroke-width="2" viewBox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" d="M4 16v1a3 3 0 003 3h10a3 3 0 003-3v-1m-4-4l-4 4m0 0l-4-4m4 4V4"/></svg>
-                <span class="hidden sm:inline">Guardar</span>
+                <span class="hidden sm:inline">Exportar</span>
             </button>
             <button onclick="toggleDarkMode()" title="Cambiar modo claro/oscuro" class="p-2 rounded-lg hover:bg-stone-100 dark:hover:bg-stone-800 text-stone-600 dark:text-stone-300 active:scale-95 transition">
                 <svg id="icon-moon" class="w-4 h-4 block dark:hidden" fill="none" stroke="currentColor" stroke-width="2" viewBox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" d="M20.354 15.354A9 9 0 018.646 3.646 9.003 9.003 0 0012 21a9.003 9.003 0 008.354-5.646z"/></svg>
@@ -148,6 +165,7 @@
             </div>
         </aside>
 
+        <div id="script-resizer" title="Arrastrá para ajustar el ancho" class="hidden md:block w-1.5 shrink-0 cursor-col-resize bg-stone-300 dark:bg-stone-800 hover:bg-amber-500" style="touch-action:none"></div>
         <!-- PANEL DERECHO: LIENZO DE STORYBOARD + BARRA DE 6 HERRAMIENTAS -->
         <section id="canvas-panel" class="flex-1 h-full flex flex-col bg-stone-200/70 dark:bg-stone-950 relative overflow-hidden">
             
@@ -226,6 +244,7 @@
             <button id="arrow-right" onclick="turnPage('right')" class="absolute right-2 top-1/2 z-20 w-10 h-20 rounded-xl flex flex-col items-center justify-center bg-white/60 dark:bg-stone-800/60 opacity-50 hover:opacity-100 disabled:opacity-10">
                 <svg class="w-6 h-6" fill="none" stroke="currentColor" stroke-width="2" viewBox="0 0 24 24"><path d="M9 5l7 7-7 7"/></svg><span class="text-[10px]"></span>
             </button>
+            <div id="variant-bar" class="flex flex-wrap justify-center gap-6 min-h-[2rem] items-center px-2 text-xs shrink-0"></div>
             <!-- CONTENEDOR CENTRADO DEL LIENZO PROPORCIÓN B5 (1 : 1.414) -->
             <div id="canvas-viewport" class="flex-1 min-h-0 flex p-2 sm:p-4 overflow-auto relative">
                 <!-- Indicador de modo corte de viñeta -->
@@ -311,7 +330,16 @@
         <div class="p-3 flex justify-end gap-4 text-sm"><button onclick="downloadOverview()">Descargar pantallazo</button><span>Arrastrá para reordenar</span><button onclick="document.getElementById('overview').classList.add('hidden')">Cerrar</button></div>
         <div id="overview-grid" class="flex-1 overflow-auto p-4 grid gap-4 content-start" style="grid-template-columns:repeat(auto-fill,minmax(150px,1fr))"></div>
     </div>
-    <div id="help" onclick="toggleHelp()" class="hidden fixed right-3 top-24 z-50 p-4 rounded-xl text-xs space-y-1 shadow-xl bg-white dark:bg-stone-800"><div class="flex justify-between gap-6"><b>1 2 3 4</b><span>Lápiz suave, duro, pluma, pincel</span></div><div class="flex justify-between gap-6"><b>E</b><span>Goma</span></div><div class="flex justify-between gap-6"><b>R</b><span>Viñeta</span></div><div class="flex justify-between gap-6"><b>C</b><span>Cortar</span></div><div class="flex justify-between gap-6"><b>M</b><span>Mover</span></div><div class="flex justify-between gap-6"><b>L</b><span>Lazo</span></div><div class="flex justify-between gap-6"><b>N</b><span>Notas</span></div><div class="flex justify-between gap-6"><b>+ −</b><span>Grosor</span></div><div class="flex justify-between gap-6"><b>D</b><span>1 o 2 páginas</span></div><div class="flex justify-between gap-6"><b>T</b><span>Ver todas</span></div><div class="flex justify-between gap-6"><b>← →</b><span>Pasar página</span></div><div class="flex justify-between gap-6"><b>Ctrl+Z / Ctrl+Y</b><span>Deshacer / rehacer</span></div><div class="flex justify-between gap-6"><b>Espacio + arrastrar</b><span>Mover la hoja</span></div><div class="flex justify-between gap-6"><b>Ctrl + rueda</b><span>Zoom</span></div><div class="flex justify-between gap-6"><b>Supr</b><span>Borrar selección</span></div></div>
+    <div id="help" onclick="toggleHelp()" class="hidden fixed right-3 top-24 z-50 p-4 rounded-xl text-xs space-y-1 shadow-xl bg-white dark:bg-stone-800"><div class="flex justify-between gap-6"><b>1 2 3 4</b><span>Lápiz suave, duro, pluma, pincel</span></div><div class="flex justify-between gap-6"><b>E</b><span>Goma</span></div><div class="flex justify-between gap-6"><b>R</b><span>Viñeta</span></div><div class="flex justify-between gap-6"><b>C</b><span>Cortar</span></div><div class="flex justify-between gap-6"><b>M</b><span>Mover</span></div><div class="flex justify-between gap-6"><b>L</b><span>Lazo</span></div><div class="flex justify-between gap-6"><b>N</b><span>Notas</span></div><div class="flex justify-between gap-6"><b>+ −</b><span>Grosor</span></div><div class="flex justify-between gap-6"><b>D</b><span>1 o 2 páginas</span></div><div class="flex justify-between gap-6"><b>T</b><span>Ver todas</span></div><div class="flex justify-between gap-6"><b>G</b><span>Mostrar u ocultar guion</span></div><div class="flex justify-between gap-6"><b>← →</b><span>Pasar página</span></div><div class="flex justify-between gap-6"><b>Ctrl+Z / Ctrl+Y</b><span>Deshacer / rehacer</span></div><div class="flex justify-between gap-6"><b>Espacio + arrastrar</b><span>Mover la hoja</span></div><div class="flex justify-between gap-6"><b>Ctrl + rueda</b><span>Zoom</span></div><div class="flex justify-between gap-6"><b>Supr</b><span>Borrar selección</span></div></div>
+    <input type="file" id="project-input" accept=".json,application/json" class="hidden" onchange="importProjectJSON(event)">
+    <div id="file-confirm" class="hidden fixed inset-0 z-50 flex items-center justify-center p-4 bg-black/50">
+        <div class="w-full max-w-xs p-4 rounded-2xl space-y-2 text-sm bg-white dark:bg-stone-900">
+            <p>El proyecto actual se va a reemplazar. ¿Querés guardarlo antes?</p>
+            <button onclick="continueAction(true)" class="w-full py-2 rounded-xl bg-amber-500 text-stone-950 font-semibold">Guardar y continuar</button>
+            <button onclick="continueAction(false)" class="w-full py-2 rounded-xl bg-stone-100 dark:bg-stone-800">Continuar sin guardar</button>
+            <button onclick="document.getElementById('file-confirm').classList.add('hidden')" class="w-full py-2">Cancelar</button>
+        </div>
+    </div>
     <!-- TOAST DE NOTIFICACIÓN SUTIL (SIN ALERTS) -->
     <div id="toast" class="fixed bottom-20 left-1/2 -translate-x-1/2 bg-stone-900 dark:bg-stone-100 text-white dark:text-stone-900 text-xs font-medium px-4 py-2 rounded-full shadow-lg opacity-0 pointer-events-none transition-opacity duration-200 z-50">
         Guardado automáticamente
@@ -359,8 +387,8 @@
     <!-- MODAL 3: EXPORTAR Y RESPALDO -->
     <div id="export-modal" class="hidden fixed inset-0 bg-black/50 backdrop-blur-xs flex items-center justify-center p-4 z-50">
         <div class="bg-white dark:bg-stone-900 border border-stone-200 dark:border-stone-800 rounded-2xl w-full max-w-sm p-4 shadow-2xl space-y-3">
-            <h3 class="text-sm font-semibold">Guardar y Exportar Storyboard</h3>
-            <p class="text-xs text-stone-400">Tu trabajo se guarda automáticamente en este dispositivo, pero podés descargar copias cuando quieras.</p>
+            <h3 class="text-sm font-semibold">Exportar storyboard</h3>
+            <p class="text-xs text-stone-400">Tu trabajo se guarda automáticamente en este dispositivo, pero para guardar el proyecto como archivo usá el menú ☰.</p>
             <div class="space-y-2 pt-1">
                 <button onclick="exportCurrentPagePNG()" class="w-full py-2.5 px-3 rounded-xl bg-amber-500 text-stone-950 font-semibold text-xs hover:bg-amber-400 flex items-center justify-between transition">
                     <span>Descargar Página Actual (PNG)</span>
@@ -371,15 +399,6 @@
                     <span>📑</span>
                 </button>
                 <button onclick="exportPDF()" class="w-full py-2.5 px-3 rounded-xl bg-stone-100 dark:bg-stone-800 font-medium text-xs text-left">Descargar capítulo en PDF</button>
-                <button onclick="exportProjectJSON()" class="w-full py-2.5 px-3 rounded-xl bg-stone-100 dark:bg-stone-800 hover:bg-stone-200 dark:hover:bg-stone-700 font-medium text-xs flex items-center justify-between transition">
-                    <span>Respaldo Completo del Proyecto (.JSON)</span>
-                    <span>💾</span>
-                </button>
-                <label class="w-full py-2.5 px-3 rounded-xl border border-dashed border-stone-300 dark:border-stone-700 hover:bg-stone-50 dark:hover:bg-stone-800/50 font-medium text-xs flex items-center justify-between cursor-pointer transition">
-                    <span>Importar Respaldo (.JSON)</span>
-                    <span>📂</span>
-                    <input type="file" accept=".json,application/json" class="hidden" onchange="importProjectJSON(event)">
-                </label>
             </div>
             <div class="flex justify-end pt-1">
                 <button onclick="closeExportModal()" class="px-3 py-1.5 rounded-xl text-xs font-medium text-stone-500 hover:bg-stone-100 dark:hover:bg-stone-800">Cerrar</button>
@@ -1118,25 +1137,18 @@
             }
         }
 
-        function exportProjectJSON() {
-            saveToStorage(false);
-            const blob = new Blob([JSON.stringify(appState, null, 2)], { type: 'application/json' });
-            const url = URL.createObjectURL(blob);
-            triggerDownload(url, 'bladers-storyboard-respaldo.json');
-            URL.revokeObjectURL(url);
-            closeExportModal();
-            showToast('Respaldo JSON descargado');
-        }
 
         function importProjectJSON(event) {
             const file = event.target.files[0];
+            event.target.value = '';
             if (!file) return;
             const reader = new FileReader();
             reader.onload = (e) => {
                 try {
                     const imported = JSON.parse(e.target.result);
                     if (imported && Array.isArray(imported.pages) && imported.pages.length > 0) {
-                        appState = { ...appState, ...imported };
+                        appState = { ...appState, links: {}, checkedBlocks: {}, scriptText: '', ...imported };
+                        appState.name = imported.name || file.name.replace(/(-\d{4}-\d\d-\d\d)?( \(\d+\))?\.json$/i, '');
                         appState.currentPageIndex = 0;
                         renderScriptBlocks();
                         loadPage(0, false);
@@ -1301,6 +1313,8 @@
             document.getElementById('btn-rtl').textContent = appState.rtl ? 'Manga ←' : 'Cómic →';
             document.getElementById('btn-spread').textContent = appState.spread ? '1 página' : '2 páginas';
             refreshScript();
+            applyScriptPanel();
+            renderVariants();
             for (const side of ['left', 'right']) {
                 const b = document.getElementById('arrow-' + side), next = isNext(side);
                 b.disabled = next ? i + step() >= appState.pages.length : i === 0;
@@ -1594,7 +1608,7 @@
         const toggleHelp = () => document.getElementById('help').classList.toggle('hidden');
         window.addEventListener('keydown', e => {
             if (e.ctrlKey || e.metaKey || e.altKey || /INPUT|TEXTAREA/.test(e.target.tagName)) return;
-            if (['note-modal', 'script-modal', 'export-modal', 'overview'].some(id => !document.getElementById(id).classList.contains('hidden'))) return;
+            if (['file-confirm', 'note-modal', 'script-modal', 'export-modal', 'overview'].some(id => !document.getElementById(id).classList.contains('hidden'))) return;
             const key = e.key.toLowerCase();
             const tools = { 1: 'soft-pencil', 2: 'hard-pencil', 3: 'pen', 4: 'brush', e: 'eraser', r: 'rect', m: 'move', l: 'lasso', n: 'note' };
             const sizes = ['S', 'M', 'L'], i = sizes.indexOf(currentSize);
@@ -1604,6 +1618,7 @@
             else if (key === '-') setSize(sizes[Math.max(0, i-1)]);
             else if (key === 'd') toggleSpread();
             else if (key === 't') openOverview();
+            else if (key === 'g') toggleScript();
             else if (key === '?') toggleHelp();
         });
         document.addEventListener('visibilitychange', () => { if (document.hidden && view.slots.length && !loading) { commit(); writeState(); } });
@@ -1629,6 +1644,134 @@
                 }
                 pdf.save('storyboard-capitulo.pdf');
             } catch (e) { showToast('No se pudo crear el PDF. Revisá tu conexión'); }
+        }
+
+        // ===== Menú de archivo =====
+        let pendingAction = null;
+        function toggleFileMenu(force) {
+            const menu = document.getElementById('file-menu');
+            menu.classList.toggle('hidden', force === undefined ? undefined : !force);
+            document.getElementById('project-name').value = appState.name || '';
+        }
+        document.addEventListener('pointerdown', e => { if (!e.target.closest('#file-menu-wrap')) toggleFileMenu(false); });
+        function askBefore(action) {
+            pendingAction = action;
+            toggleFileMenu(false);
+            document.getElementById('file-confirm').classList.remove('hidden');
+        }
+        async function continueAction(save) {
+            document.getElementById('file-confirm').classList.add('hidden');
+            if (save && !await exportProjectJSON()) return;
+            if (pendingAction === 'open') return openProject();
+            setHandle(null);
+            appState = { ...appState, name: '', pages: [createEmptyPage()], currentPageIndex: 0, scriptText: '', checkedBlocks: {}, links: {} };
+            view.slots = []; // no copiar el lienzo anterior al proyecto nuevo
+            renderScriptBlocks();
+            loadPage(0, false).then(() => saveToStorage());
+        }
+        window.addEventListener('keydown', e => {
+            if ((e.ctrlKey || e.metaKey) && e.key.toLowerCase() === 's') { e.preventDefault(); exportProjectJSON(); }
+        });
+
+        // ===== Archivo: guardar sobre el mismo (Chrome / Edge) =====
+        let fileHandle = null;
+        const FILE_TYPES = [{ description: 'Proyecto MangaBoard', accept: { 'application/json': ['.json'] } }];
+        const fileName = () => `${(appState.name || 'storyboard').replace(/[\\/:*?"<>|]/g, '-')}.json`;
+        function setHandle(handle) {
+            fileHandle = handle;
+            if (db) db.transaction('state', 'readwrite').objectStore('state').put(handle, 'handle');
+        }
+        window.addEventListener('load', () => setTimeout(async () => {
+            if (db) fileHandle ||= await request(db.transaction('state').objectStore('state').get('handle'));
+        }, 500));
+        async function exportProjectJSON(saveAs = false) {
+            commit(); saveToStorage();
+            try {
+                if (!window.showSaveFilePicker) { // otros navegadores: descarga una copia
+                    const url = URL.createObjectURL(new Blob([JSON.stringify(appState)], { type: 'application/json' }));
+                    triggerDownload(url, fileName());
+                    setTimeout(() => URL.revokeObjectURL(url), 1000);
+                    showToast('Proyecto guardado en Descargas');
+                    return true;
+                }
+                let handle = saveAs ? null : fileHandle;
+                if (handle && await handle.requestPermission({ mode: 'readwrite' }) !== 'granted') return false;
+                handle ||= await showSaveFilePicker({ suggestedName: fileName(), types: FILE_TYPES });
+                const out = await handle.createWritable();
+                await out.write(JSON.stringify(appState));
+                await out.close();
+                setHandle(handle);
+                showToast(`Guardado en ${handle.name}`);
+                return true;
+            } catch (e) {
+                if (e.name !== 'AbortError') showToast('No se pudo guardar: probá "Guardar como…"');
+                return false;
+            }
+        }
+        async function openProject() {
+            if (!window.showOpenFilePicker) return document.getElementById('project-input').click();
+            try {
+                const [handle] = await showOpenFilePicker({ types: FILE_TYPES });
+                const file = await handle.getFile();
+                if (!JSON.parse(await file.text()).pages?.length) return showToast('Ese archivo no es un proyecto');
+                setHandle(handle);
+                importProjectJSON({ target: { files: [file] } });
+            } catch (e) {
+                if (e.name !== 'AbortError') showToast('No se pudo abrir: elegí "Cargar" otra vez');
+            }
+        }
+
+        // ===== Panel del guion =====
+        function applyScriptPanel() {
+            document.body.classList.toggle('no-script', !!appState.hideScript);
+            if (appState.scriptWidth) document.getElementById('script-panel').style.setProperty('--script-w', appState.scriptWidth + 'px');
+        }
+        function toggleScript() { appState.hideScript = !appState.hideScript; applyScriptPanel(); fitCanvasSheet(); saveToStorage(); }
+        window.addEventListener('DOMContentLoaded', () => {
+            const bar = document.getElementById('script-resizer');
+            bar.onpointerdown = e => { e.preventDefault(); bar.setPointerCapture(e.pointerId); };
+            bar.onpointermove = e => {
+                if (!bar.hasPointerCapture(e.pointerId)) return;
+                appState.scriptWidth = Math.max(220, Math.min(window.innerWidth * 0.65, e.clientX));
+                applyScriptPanel(); fitCanvasSheet();
+            };
+            bar.onpointerup = () => saveToStorage();
+        });
+
+        // ===== Variantes de página: la que está elegida es la que se exporta =====
+        const pack = p => JSON.parse(JSON.stringify({ drawingDataUrl: p.drawingDataUrl, panels: p.panels, notes: p.notes }));
+        function changeVariant(page, change) {
+            commit();
+            page.variants ||= [pack(page)];
+            page.active ||= 0;
+            page.variants[page.active] = pack(page);
+            change();
+            Object.assign(page, pack(page.variants[page.active]));
+            view.slots = []; // el lienzo viejo no debe pisar la variante nueva
+            loadPage(appState.currentPageIndex, false).then(() => saveToStorage());
+        }
+        function renderVariants() {
+            const bar = document.getElementById('variant-bar');
+            bar.innerHTML = '';
+            view.slots.forEach(idx => {
+                const page = appState.pages[idx], total = page.variants?.length || 1, active = page.active || 0;
+                const group = document.createElement('div');
+                group.className = 'flex flex-wrap items-center gap-1';
+                const add = (label, fn, on) => {
+                    const b = document.createElement('button');
+                    b.textContent = label;
+                    b.className = 'px-2 py-0.5 rounded-md ' + (on ? 'bg-amber-500 text-stone-950 font-semibold' : 'bg-white dark:bg-stone-800');
+                    b.onclick = () => fn(b);
+                    group.appendChild(b);
+                };
+                if (total > 1) for (let n = 0; n < total; n++) add(`${idx+1}_${n+1}`, () => { if (n !== active) changeVariant(page, () => page.active = n); }, n === active);
+                add('+ Variante', () => changeVariant(page, () => { page.variants.push(pack(page)); page.active = page.variants.length - 1; }));
+                if (total > 1) add('Borrar variante', b => {
+                    if (!b.dataset.sure) { b.dataset.sure = 1; b.textContent = `¿Borrar ${idx+1}_${active+1}? Clic de nuevo`; return; }
+                    changeVariant(page, () => { page.variants.splice(active, 1); page.active = Math.max(0, active-1); });
+                });
+                bar.appendChild(group);
+            });
         }
 
         // ===== Vista general =====
