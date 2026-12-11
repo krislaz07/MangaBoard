@@ -62,12 +62,28 @@
             #script-panel { width: var(--script-w, 34%) !important; }
             body.no-script #script-panel, body.no-script #script-resizer { display: none !important; }
         }
+        html, body { touch-action: pan-x pan-y !important; overscroll-behavior: none; }
+        body { height: 100vh; height: 100dvh; width: 100%; }
+        #canvas-viewport, #canvas-viewport * { touch-action: none !important; }
+        main, #canvas-panel, #script-panel { min-height: 0; }
+        /* tablet: herramientas en una columna al costado */
+        @media (pointer: coarse) and (min-width: 600px) {
+            #canvas-panel { padding-left: 64px; }
+            #toolbar-wrap { position: absolute; left: 0; top: 0; bottom: 0; width: 64px; padding: 4px; flex-direction: column; justify-content: center; }
+            #toolbar-wrap > div { flex-direction: column; flex-wrap: nowrap; max-height: 100%; overflow-y: auto; }
+            #toolbar-wrap > div > * { flex-shrink: 0; }
+            #arrow-left { left: 68px; }
+            body.lefty #canvas-panel { padding-left: 0; padding-right: 64px; }
+            body.lefty #toolbar-wrap { left: auto; right: 0; }
+            body.lefty #arrow-left { left: 8px; }
+            body.lefty #arrow-right { right: 68px; }
+        }
     </style>
 </head>
-<body class="bg-stone-100 text-stone-800 dark:bg-stone-950 dark:text-stone-200 h-screen w-screen overflow-hidden flex flex-col select-none transition-colors duration-200">
+<body class="bg-stone-100 text-stone-800 dark:bg-stone-950 dark:text-stone-200 overflow-hidden flex flex-col select-none transition-colors duration-200">
 
     <!-- BARRA SUPERIOR MINIMALISTA -->
-    <header class="h-12 px-3 bg-white dark:bg-stone-900 border-b border-stone-200 dark:border-stone-800 flex items-center justify-between gap-2 shrink-0 z-30">
+    <header class="min-h-[3rem] py-1 flex-wrap px-3 bg-white dark:bg-stone-900 border-b border-stone-200 dark:border-stone-800 flex items-center justify-between gap-2 shrink-0 z-30">
         <!-- Marca + Selector de vista móvil -->
         <div class="flex items-center gap-2">
             <div class="relative" id="file-menu-wrap">
@@ -80,6 +96,7 @@
                     <button onclick="askBefore('open')" class="block w-full text-left px-3 py-2 rounded-lg hover:bg-stone-100 dark:hover:bg-stone-700">Cargar…</button>
                     <button onclick="toggleFileMenu(false); exportProjectJSON()" class="block w-full text-left px-3 py-2 rounded-lg hover:bg-stone-100 dark:hover:bg-stone-700">Guardar (Ctrl+S)</button>
                     <button onclick="toggleFileMenu(false); exportProjectJSON(true)" class="block w-full text-left px-3 py-2 rounded-lg hover:bg-stone-100 dark:hover:bg-stone-700">Guardar como…</button>
+                    <button onclick="appState.lefty = !appState.lefty; applyScriptPanel(); fitCanvasSheet(); saveToStorage()" id="btn-hand" class="block w-full text-left px-3 py-2 rounded-lg border-t border-stone-200 dark:border-stone-700">Mano: diestro</button>
                 </div>
             </div>
             <div class="flex items-center gap-1.5 font-semibold text-sm tracking-tight text-stone-800 dark:text-stone-100">
@@ -210,6 +227,7 @@
                     <button onclick="setZoom(1)" id="zoom-label" title="Ajustar a la pantalla" class="px-2 py-1 rounded-lg text-xs font-medium bg-stone-100 dark:bg-stone-800">100%</button>
                     <button onclick="setZoom(zoom * 1.25)" title="Acercar" class="px-2 py-1 rounded-lg text-xs font-medium bg-stone-100 dark:bg-stone-800">+</button>
                     <button onclick="toggleHelp()" title="Atajos de teclado (?)" class="px-2 py-1 rounded-lg text-xs font-medium bg-stone-100 dark:bg-stone-800">?</button>
+                    <button onclick="toggleFullscreen()" title="Pantalla completa (F)" aria-label="Pantalla completa" class="px-2 py-1 rounded-lg bg-stone-100 dark:bg-stone-800"><svg class="w-4 h-4" fill="none" stroke="currentColor" stroke-width="2" viewBox="0 0 24 24"><path d="M4 9V4h5M15 4h5v5M20 15v5h-5M9 20H4v-5"/></svg></button>
                     <button onclick="openOverview()" class="px-2 py-1 rounded-lg text-xs font-medium bg-stone-100 dark:bg-stone-800">Ver todas</button>
                 </div>
                 <!-- Selector de Color Rápido y Grosor (S, M, L) -->
@@ -266,7 +284,7 @@
             </div>
 
             <!-- BARRA INFERIOR FLOTANTE CON EXACTAMENTE LAS 6 HERRAMIENTAS -->
-            <div class="pb-3 pt-1 px-2 flex justify-center shrink-0 z-20">
+            <div id="toolbar-wrap" class="pb-3 pt-1 px-2 flex justify-center shrink-0 z-20">
                 <div class="bg-white/95 dark:bg-stone-900/95 backdrop-blur-md border border-stone-200 dark:border-stone-800 shadow-lg rounded-2xl p-1.5 flex flex-wrap justify-center items-center gap-1 sm:gap-1.5">
                     
                     <!-- 1. Lápiz Suave -->
@@ -669,6 +687,7 @@
                     return;
                 }
 
+                if (penSeen && e.pointerType === 'touch') return;
                 if (drag || path) { editMove(pt); return; }
                 if (!isDrawing || !lastPoint) return;
                 const now = performance.now();
@@ -682,6 +701,7 @@
             });
 
             const endStroke = (e) => {
+                if (penSeen && e.pointerType === 'touch') return;
                 if (drag || path) { editUp(); return; }
                 if (splitStart && splitCurrent) {
                     (isSplitMode ? commitPanelSplit : commitRect)(splitStart, splitCurrent);
@@ -1420,6 +1440,9 @@
         }
 
         // ===== Zoom: botones, Ctrl+rueda, pellizco; mover con Espacio o botón central =====
+        let penSeen = false, penDown = false;
+        // sin esto, el pellizco fuera del lienzo agranda toda la app
+        document.addEventListener('touchmove', e => { if (e.touches.length > 1) e.preventDefault(); }, { passive: false });
         let zoom = 1, spaceDown = false, panning = null, pinch = null;
         const touches = new Map();
         function setZoom(z, cx, cy) {
@@ -1439,14 +1462,17 @@
             window.addEventListener('keydown', e => { if (e.code === 'Space' && !/INPUT|TEXTAREA/.test(e.target.tagName)) { e.preventDefault(); spaceDown = true; } });
             window.addEventListener('keyup', e => { if (e.code === 'Space') spaceDown = false; });
             box.addEventListener('pointerdown', e => {
+                if (e.pointerType === 'pen') { penSeen = penDown = true; touches.clear(); pinch = panning = null; return; }
                 if (e.pointerType === 'touch') {
+                    if (penDown) { e.stopPropagation(); return; } // palma apoyada
                     touches.set(e.pointerId, { x: e.clientX, y: e.clientY });
                     if (touches.size === 2) {
                         // cancela el trazo que empezó con el primer dedo
                         if (isDrawing) drawCtx.putImageData(undoStack[undoStack.length-1].img, 0, 0);
                         isDrawing = false; splitStart = null; drag = null; path = null; renderGuidesAndPanels();
-                        pinch = pinchState(); e.stopPropagation();
-                    }
+                        pinch = pinchState(); panning = null; e.stopPropagation();
+                    } else if (touches.size > 2) { pinch = panning = null; e.stopPropagation(); }
+                    else if (penSeen) { panning = { x: e.clientX, y: e.clientY }; e.stopPropagation(); }
                 } else if (spaceDown || e.button === 1) { panning = { x: e.clientX, y: e.clientY }; e.preventDefault(); e.stopPropagation(); }
             }, true);
             window.addEventListener('pointermove', e => {
@@ -1460,7 +1486,7 @@
                     panning = { x: e.clientX, y: e.clientY };
                 }
             });
-            const end = e => { touches.delete(e.pointerId); panning = null; if (touches.size < 2) pinch = null; };
+            const end = e => { if (e.pointerType === 'pen') penDown = false; touches.delete(e.pointerId); panning = null; if (touches.size < 2) pinch = null; };
             window.addEventListener('pointerup', end); window.addEventListener('pointercancel', end);
         });
 
@@ -1619,6 +1645,7 @@
             else if (key === 'd') toggleSpread();
             else if (key === 't') openOverview();
             else if (key === 'g') toggleScript();
+            else if (key === 'f') toggleFullscreen();
             else if (key === '?') toggleHelp();
         });
         document.addEventListener('visibilitychange', () => { if (document.hidden && view.slots.length && !loading) { commit(); writeState(); } });
@@ -1724,6 +1751,8 @@
         // ===== Panel del guion =====
         function applyScriptPanel() {
             document.body.classList.toggle('no-script', !!appState.hideScript);
+            document.body.classList.toggle('lefty', !!appState.lefty);
+            document.getElementById('btn-hand').textContent = 'Mano: ' + (appState.lefty ? 'zurdo' : 'diestro');
             if (appState.scriptWidth) document.getElementById('script-panel').style.setProperty('--script-w', appState.scriptWidth + 'px');
         }
         function toggleScript() { appState.hideScript = !appState.hideScript; applyScriptPanel(); fitCanvasSheet(); saveToStorage(); }
@@ -1773,6 +1802,39 @@
                 bar.appendChild(group);
             });
         }
+
+        // ===== Pantalla completa =====
+        function toggleFullscreen() {
+            if (document.fullscreenElement) document.exitFullscreen();
+            else document.documentElement.requestFullscreen?.().catch(() => showToast('El navegador no permitió la pantalla completa'));
+        }
+
+        // ===== Toque rápido: 2 dedos deshace, 3 dedos rehace =====
+        window.addEventListener('DOMContentLoaded', () => {
+            const box = document.getElementById('canvas-viewport');
+            let tap = null;
+            box.addEventListener('touchstart', e => {
+                if (e.touches.length === 1) tap = { time: Date.now(), fingers: 1, start: {} };
+                if (!tap) return;
+                tap.fingers = Math.max(tap.fingers, e.touches.length);
+                for (const t of e.changedTouches) tap.start[t.identifier] = [t.clientX, t.clientY];
+            }, { passive: true });
+            box.addEventListener('touchmove', e => {
+                for (const t of e.changedTouches) {
+                    const from = tap?.start[t.identifier];
+                    if (from && Math.hypot(t.clientX - from[0], t.clientY - from[1]) > 14) tap = null; // es zoom o arrastre
+                }
+            }, { passive: true });
+            box.addEventListener('touchend', e => {
+                if (!tap || e.touches.length) return;
+                if (!penDown && Date.now() - tap.time < 350) {
+                    if (tap.fingers === 2) { undo(); showToast('Deshacer'); }
+                    if (tap.fingers === 3) { redo(); showToast('Rehacer'); }
+                }
+                tap = null;
+            });
+            box.addEventListener('touchcancel', () => tap = null);
+        });
 
         // ===== Vista general =====
         async function openOverview() {
