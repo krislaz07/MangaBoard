@@ -78,6 +78,7 @@
             body.lefty #arrow-left { left: 8px; }
             body.lefty #arrow-right { right: 68px; }
         }
+        #pan-area { display: flex; align-items: center; justify-content: center; flex-shrink: 0; margin: auto; }
     </style>
 </head>
 <body class="bg-stone-100 text-stone-800 dark:bg-stone-950 dark:text-stone-200 overflow-hidden flex flex-col select-none transition-colors duration-200">
@@ -226,6 +227,7 @@
                     <button onclick="setZoom(zoom / 1.25)" title="Alejar" class="px-2 py-1 rounded-lg text-xs font-medium bg-stone-100 dark:bg-stone-800">−</button>
                     <button onclick="setZoom(1)" id="zoom-label" title="Ajustar a la pantalla" class="px-2 py-1 rounded-lg text-xs font-medium bg-stone-100 dark:bg-stone-800">100%</button>
                     <button onclick="setZoom(zoom * 1.25)" title="Acercar" class="px-2 py-1 rounded-lg text-xs font-medium bg-stone-100 dark:bg-stone-800">+</button>
+                    <button onclick="appState.showNumbers = appState.showNumbers === false; renderGuidesAndPanels(); saveToStorage()" title="Mostrar u ocultar números y etiquetas" class="px-2 py-1 rounded-lg text-xs font-medium bg-stone-100 dark:bg-stone-800">Nº</button>
                     <button onclick="toggleHelp()" title="Atajos de teclado (?)" class="px-2 py-1 rounded-lg text-xs font-medium bg-stone-100 dark:bg-stone-800">?</button>
                     <button onclick="toggleFullscreen()" title="Pantalla completa (F)" aria-label="Pantalla completa" class="px-2 py-1 rounded-lg bg-stone-100 dark:bg-stone-800"><svg class="w-4 h-4" fill="none" stroke="currentColor" stroke-width="2" viewBox="0 0 24 24"><path d="M4 9V4h5M15 4h5v5M20 15v5h-5M9 20H4v-5"/></svg></button>
                     <button onclick="openOverview()" class="px-2 py-1 rounded-lg text-xs font-medium bg-stone-100 dark:bg-stone-800">Ver todas</button>
@@ -271,7 +273,17 @@
                     <button onclick="toggleSplitMode(false)" class="underline font-bold">Listo</button>
                 </div>
 
-                <button id="btn-delete-sel" onclick="deleteSelection()" class="hidden absolute top-3 right-3 z-30 px-3 py-1.5 rounded-full bg-red-600 text-white text-xs font-semibold">Borrar selección</button>
+                <div id="persp-bar" class="hidden absolute top-3 right-3 z-30 flex gap-1.5 text-xs font-semibold">
+                    <button onclick="setPersp(1)" class="px-3 py-1.5 rounded-full bg-purple-600 text-white">1 punto</button>
+                    <button onclick="setPersp(2)" class="px-3 py-1.5 rounded-full bg-purple-600 text-white">2 puntos</button>
+                    <button onclick="setPersp(0)" class="px-3 py-1.5 rounded-full bg-stone-700 text-white">Quitar</button>
+                </div>
+                <div id="btn-delete-sel" class="hidden absolute top-3 right-3 z-30 flex gap-1.5 text-xs font-semibold">
+                    <button onclick="editLabel()" class="panel-only px-3 py-1.5 rounded-full bg-amber-500 text-stone-950">Etiqueta</button>
+                    <button onclick="moveOrder(-1)" title="Leer esta viñeta antes" class="panel-only px-3 py-1.5 rounded-full bg-stone-700 text-white">Nº −</button>
+                    <button onclick="moveOrder(1)" title="Leer esta viñeta después" class="panel-only px-3 py-1.5 rounded-full bg-stone-700 text-white">Nº +</button>
+                    <button onclick="deleteSelection()" class="px-3 py-1.5 rounded-full bg-red-600 text-white">Borrar</button>
+                </div>
                 <!-- Hoja B5 -->
                 <div id="page-sheet" class="m-auto shrink-0 relative bg-white shadow-xl rounded-sm overflow-hidden border border-stone-300 dark:border-stone-700" style="aspect-ratio: 1 / 1.414;">
                     <!-- Capa 1: Dibujo principal del usuario -->
@@ -327,6 +339,10 @@
                         <svg class="w-5 h-5" fill="none" stroke="currentColor" stroke-width="1.8" viewBox="0 0 24 24"><ellipse cx="12" cy="10" rx="9" ry="6" stroke-dasharray="3 2"/><path d="M7 15v6"/></svg>
                         <span class="text-[10px] font-medium mt-0.5">Lazo</span>
                     </button>
+                    <button onclick="selectTool('persp')" data-tool="persp" class="tool-btn flex flex-col items-center px-2.5 py-1.5 rounded-xl">
+                        <svg class="w-5 h-5" fill="none" stroke="currentColor" stroke-width="1.8" viewBox="0 0 24 24"><path d="M3 12h18M12 12L3 5M12 12l-9 7M12 12l9-7M12 12l9 7"/></svg>
+                        <span class="text-[10px] font-medium mt-0.5">Perspec.</span>
+                    </button>
                     <!-- 5. Notas / Globos -->
                     <button onclick="selectTool('note')" data-tool="note" class="tool-btn flex flex-col items-center justify-center px-2.5 sm:px-3.5 py-1.5 rounded-xl text-stone-600 dark:text-stone-400 hover:bg-stone-100 dark:hover:bg-stone-800 transition active:scale-95">
                         <svg class="w-5 h-5" fill="none" stroke="currentColor" stroke-width="1.8" viewBox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" d="M8 12h.01M12 12h.01M16 12h.01M21 12c0 4.418-4.03 8-9 8a9.863 9.863 0 01-4.255-.949L3 20l1.395-3.72C3.512 15.042 3 13.574 3 12c0-4.418 4.03-8 9-8s9 3.582 9 8z"/></svg>
@@ -348,7 +364,7 @@
         <div class="p-3 flex justify-end gap-4 text-sm"><button onclick="downloadOverview()">Descargar pantallazo</button><span>Arrastrá para reordenar</span><button onclick="document.getElementById('overview').classList.add('hidden')">Cerrar</button></div>
         <div id="overview-grid" class="flex-1 overflow-auto p-4 grid gap-4 content-start" style="grid-template-columns:repeat(auto-fill,minmax(150px,1fr))"></div>
     </div>
-    <div id="help" onclick="toggleHelp()" class="hidden fixed right-3 top-24 z-50 p-4 rounded-xl text-xs space-y-1 shadow-xl bg-white dark:bg-stone-800"><div class="flex justify-between gap-6"><b>1 2 3 4</b><span>Lápiz suave, duro, pluma, pincel</span></div><div class="flex justify-between gap-6"><b>E</b><span>Goma</span></div><div class="flex justify-between gap-6"><b>R</b><span>Viñeta</span></div><div class="flex justify-between gap-6"><b>C</b><span>Cortar</span></div><div class="flex justify-between gap-6"><b>M</b><span>Mover</span></div><div class="flex justify-between gap-6"><b>L</b><span>Lazo</span></div><div class="flex justify-between gap-6"><b>N</b><span>Notas</span></div><div class="flex justify-between gap-6"><b>+ −</b><span>Grosor</span></div><div class="flex justify-between gap-6"><b>D</b><span>1 o 2 páginas</span></div><div class="flex justify-between gap-6"><b>T</b><span>Ver todas</span></div><div class="flex justify-between gap-6"><b>G</b><span>Mostrar u ocultar guion</span></div><div class="flex justify-between gap-6"><b>← →</b><span>Pasar página</span></div><div class="flex justify-between gap-6"><b>Ctrl+Z / Ctrl+Y</b><span>Deshacer / rehacer</span></div><div class="flex justify-between gap-6"><b>Espacio + arrastrar</b><span>Mover la hoja</span></div><div class="flex justify-between gap-6"><b>Ctrl + rueda</b><span>Zoom</span></div><div class="flex justify-between gap-6"><b>Supr</b><span>Borrar selección</span></div></div>
+    <div id="help" onclick="toggleHelp()" class="hidden fixed right-3 top-24 z-50 p-4 rounded-xl text-xs space-y-1 shadow-xl bg-white dark:bg-stone-800"><div class="flex justify-between gap-6"><b>1 2 3 4</b><span>Lápiz suave, duro, pluma, pincel</span></div><div class="flex justify-between gap-6"><b>E</b><span>Goma</span></div><div class="flex justify-between gap-6"><b>R</b><span>Viñeta</span></div><div class="flex justify-between gap-6"><b>C</b><span>Cortar</span></div><div class="flex justify-between gap-6"><b>M</b><span>Mover</span></div><div class="flex justify-between gap-6"><b>L</b><span>Lazo</span></div><div class="flex justify-between gap-6"><b>N</b><span>Notas</span></div><div class="flex justify-between gap-6"><b>+ −</b><span>Grosor</span></div><div class="flex justify-between gap-6"><b>D</b><span>1 o 2 páginas</span></div><div class="flex justify-between gap-6"><b>T</b><span>Ver todas</span></div><div class="flex justify-between gap-6"><b>P</b><span>Guías de perspectiva</span></div><div class="flex justify-between gap-6"><b>G</b><span>Mostrar u ocultar guion</span></div><div class="flex justify-between gap-6"><b>← →</b><span>Pasar página</span></div><div class="flex justify-between gap-6"><b>Ctrl+Z / Ctrl+Y</b><span>Deshacer / rehacer</span></div><div class="flex justify-between gap-6"><b>Espacio + arrastrar</b><span>Mover la hoja</span></div><div class="flex justify-between gap-6"><b>Ctrl + rueda</b><span>Zoom</span></div><div class="flex justify-between gap-6"><b>Supr</b><span>Borrar selección</span></div></div>
     <input type="file" id="project-input" accept=".json,application/json" class="hidden" onchange="importProjectJSON(event)">
     <div id="file-confirm" class="hidden fixed inset-0 z-50 flex items-center justify-center p-4 bg-black/50">
         <div class="w-full max-w-xs p-4 rounded-2xl space-y-2 text-sm bg-white dark:bg-stone-900">
@@ -356,6 +372,13 @@
             <button onclick="continueAction(true)" class="w-full py-2 rounded-xl bg-amber-500 text-stone-950 font-semibold">Guardar y continuar</button>
             <button onclick="continueAction(false)" class="w-full py-2 rounded-xl bg-stone-100 dark:bg-stone-800">Continuar sin guardar</button>
             <button onclick="document.getElementById('file-confirm').classList.add('hidden')" class="w-full py-2">Cancelar</button>
+        </div>
+    </div>
+    <div id="label-box" class="hidden fixed inset-0 z-50 flex items-center justify-center p-4 bg-black/50">
+        <div class="w-full max-w-sm p-4 rounded-2xl space-y-3 text-sm bg-white dark:bg-stone-900">
+            <div class="flex flex-wrap gap-1.5"><button onclick="pickShot(this.textContent)" class="px-3 py-1.5 rounded-full text-xs bg-stone-100 dark:bg-stone-800">Plano general</button><button onclick="pickShot(this.textContent)" class="px-3 py-1.5 rounded-full text-xs bg-stone-100 dark:bg-stone-800">Plano medio</button><button onclick="pickShot(this.textContent)" class="px-3 py-1.5 rounded-full text-xs bg-stone-100 dark:bg-stone-800">Primer plano</button><button onclick="pickShot(this.textContent)" class="px-3 py-1.5 rounded-full text-xs bg-stone-100 dark:bg-stone-800">Detalle</button><button onclick="pickShot(this.textContent)" class="px-3 py-1.5 rounded-full text-xs bg-stone-100 dark:bg-stone-800">Picado</button><button onclick="pickShot(this.textContent)" class="px-3 py-1.5 rounded-full text-xs bg-stone-100 dark:bg-stone-800">Contrapicado</button></div>
+            <input id="label-input" placeholder="Plano · personajes (ej.: Primer plano · Nath, Brent)" class="w-full px-3 py-2 rounded-xl bg-stone-100 dark:bg-stone-800" onkeydown="if (event.key === 'Enter') saveLabel(); if (event.key === 'Escape') closeLabel()">
+            <div class="flex gap-2"><button onclick="saveLabel()" class="flex-1 py-2 rounded-xl bg-amber-500 text-stone-950 font-semibold">Listo</button><button onclick="closeLabel()" class="flex-1 py-2 rounded-xl bg-stone-100 dark:bg-stone-800">Cancelar</button></div>
         </div>
     </div>
     <!-- TOAST DE NOTIFICACIÓN SUTIL (SIN ALERTS) -->
@@ -655,6 +678,7 @@
                 const pt = getCanvasCoords(e);
                 const touched = view.slots[Math.min(view.slots.length-1, Math.floor(pt.normX * view.slots.length))];
                 if (touched !== activeIndex) { activeIndex = touched; refreshScript(); }
+                if (noteSel) { noteSel = null; applyNoteSel(); }
 
                 // Modo corte de viñeta con línea recta
                 if (isSplitMode || currentTool === 'rect') {
@@ -663,6 +687,7 @@
                     return;
                 }
 
+                if (currentTool === 'persp') { perspDown(e); return; }
                 if (currentTool === 'move' || currentTool === 'lasso') { editDown(pt); return; }
 
                 // Herramienta 5: Notas / Globos
@@ -688,6 +713,7 @@
                 }
 
                 if (penSeen && e.pointerType === 'touch') return;
+                if (pdrag) { perspMove(e); return; }
                 if (drag || path) { editMove(pt); return; }
                 if (!isDrawing || !lastPoint) return;
                 const now = performance.now();
@@ -702,6 +728,7 @@
 
             const endStroke = (e) => {
                 if (penSeen && e.pointerType === 'touch') return;
+                if (pdrag) { pdrag = null; saveToStorage(); return; }
                 if (drag || path) { editUp(); return; }
                 if (splitStart && splitCurrent) {
                     (isSplitMode ? commitPanelSplit : commitRect)(splitStart, splitCurrent);
@@ -862,6 +889,7 @@
         }
 
         function closeNoteModal() {
+            editingNote = null;
             document.getElementById('note-modal').classList.add('hidden');
         }
 
@@ -878,11 +906,13 @@
         }
 
         function confirmAddNote() {
+            const ed = editingNote;
             const text = document.getElementById('note-input').value.trim();
             if (!text) {
                 closeNoteModal();
                 return;
             }
+            if (ed) { ed.text = text; ed.type = pendingNoteType; closeNoteModal(); renderNotes(); pushUndoSnapshot(); saveToStorage(); return; }
             const page = view;
             page.notes.push({
                 id: Date.now(),
@@ -898,67 +928,74 @@
             selectTool('soft-pencil'); // Volver al lápiz automáticamente para seguir bocetando fluido
         }
 
+        let noteSel = null, editingNote = null;
+        const unit = () => parseFloat(getComputedStyle(notesLayer).getPropertyValue('--u')) || 0.5;
+        function applyNoteSel() {
+            [...notesLayer.children].forEach(el => {
+                const on = el.dataset.id === String(noteSel);
+                el.querySelectorAll('.note-ui').forEach(u => u.classList.toggle('hidden', !on));
+                el.firstElementChild.style.outline = on ? '2px dashed #f59e0b' : '';
+                el.style.zIndex = on ? 5 : '';
+            });
+        }
+        function editNote(note) {
+            editingNote = note;
+            document.getElementById('note-input').value = note.text;
+            setNoteStyle(note.type);
+            document.getElementById('note-modal').classList.remove('hidden');
+        }
+        function noteAction(note, a) {
+            if (a === 'del') { view.notes = view.notes.filter(n => n !== note); noteSel = null; }
+            else if (a === 'edit') return editNote(note);
+            else {
+                const k = a === 'grow' ? 1.14 : 0.88;
+                note.size = Math.max(12, Math.min(90, Math.round((note.size || 22) * k)));
+                if (note.w) note.w = Math.round(note.w * k);
+            }
+            renderNotes(); pushUndoSnapshot(); saveToStorage();
+        }
         function renderNotes() {
             notesLayer.innerHTML = '';
-            const page = view;
-
-            page.notes.forEach(note => {
+            view.notes.forEach(note => {
                 const el = document.createElement('div');
-                el.style.left = `${note.x}%`;
-                el.style.top = `${note.y}%`;
-                el.className = 'board-note pointer-events-auto cursor-grab group max-w-[42%]';
-
-                let innerStyle = '';
-                if (note.type === 'bubble') {
-                    innerStyle = 'bg-white text-stone-900 border-2 border-stone-900 rounded-full px-3 py-1.5 text-center font-manga text-[11px] sm:text-xs leading-tight shadow-sm';
-                } else if (note.type === 'box') {
-                    innerStyle = 'bg-white text-stone-900 border-2 border-stone-900 rounded-none px-2.5 py-1.5 text-left font-manga text-[11px] sm:text-xs leading-tight shadow-sm';
-                } else {
-                    innerStyle = 'bg-amber-200/95 text-stone-900 border border-amber-400 rounded-lg px-2 py-1 text-[10px] sm:text-[11px] font-semibold shadow-sm';
-                }
-
-                el.innerHTML = `
-                    <div class="relative ${innerStyle}">
-                        <span>${escapeHtml(note.text)}</span>
-                        <button type="button" title="Eliminar nota" class="delete-note-btn hidden group-hover:flex items-center justify-center absolute -top-2 -right-2 w-4 h-4 rounded-full bg-red-500 text-white text-[10px] font-bold shadow">×</button>
+                el.dataset.id = note.id;
+                el.className = 'board-note pointer-events-auto cursor-grab';
+                el.style.cssText = `position:absolute;left:${note.x}%;top:${note.y}%;transform:translate(-50%,-50%);font-size:calc(var(--u) * ${note.size || 22}px);` +
+                    (note.w ? `width:calc(var(--u) * ${note.w}px);` : 'width:max-content;max-width:calc(var(--u) * 420px);');
+                const look = note.type === 'bubble' ? 'background:#fff;border:2px solid #1c1917;border-radius:1.4em;text-align:center;padding:.4em 1em;font-weight:600'
+                    : note.type === 'box' ? 'background:#fff;border:2px solid #1c1917;text-align:left;padding:.4em .7em;font-weight:600'
+                    : 'background:#fde68a;border:1px solid #f59e0b;border-radius:.5em;padding:.3em .6em;font-weight:700';
+                el.innerHTML = `<div style="${look};color:#1c1917;line-height:1.2;white-space:pre-wrap;overflow-wrap:anywhere">${escapeHtml(note.text)}</div>
+                    <div class="note-ui hidden absolute left-0 flex gap-1" style="bottom:100%;margin-bottom:6px;font-size:12px;line-height:1">
+                        ${[['A−', 'shrink'], ['A+', 'grow'], ['✎', 'edit'], ['✕', 'del']].map(([t, a]) => `<button data-a="${a}" class="w-7 h-7 rounded-full bg-stone-800 text-white font-semibold">${t}</button>`).join('')}
                     </div>
-                `;
-
-                // Botón de eliminar nota
-                el.querySelector('.delete-note-btn').addEventListener('pointerdown', (ev) => {
-                    ev.stopPropagation();
-                    view.notes = view.notes.filter(n => n.id !== note.id);
-                    renderNotes();
-                    saveToStorage(false);
-                });
-
-                // Arrastrar nota sobre el lienzo
-                let dragging = false;
-                el.addEventListener('pointerdown', (ev) => {
-                    if (ev.target.closest('.delete-note-btn')) return;
-                    ev.stopPropagation();
-                    dragging = true;
-                    el.setPointerCapture(ev.pointerId);
-                });
-
-                el.addEventListener('pointermove', (ev) => {
+                    <div class="note-ui note-grip hidden absolute w-4 h-4 rounded-sm bg-amber-500" style="right:-8px;bottom:-8px;cursor:ew-resize"></div>`;
+                el.querySelectorAll('button').forEach(b => { b.onpointerdown = ev => ev.stopPropagation(); b.onclick = ev => { ev.stopPropagation(); noteAction(note, b.dataset.a); }; });
+                // estirar el ancho desde la esquina (el cuadro está centrado, por eso el doble)
+                const grip = el.querySelector('.note-grip');
+                let resize = null;
+                grip.onpointerdown = ev => { ev.stopPropagation(); grip.setPointerCapture(ev.pointerId); resize = { x: ev.clientX, w: el.offsetWidth / unit() }; };
+                grip.onpointermove = ev => {
+                    if (!resize) return;
+                    note.w = Math.max(80, Math.round(resize.w + 2 * (ev.clientX - resize.x) / unit()));
+                    el.style.maxWidth = 'none'; el.style.width = `calc(var(--u) * ${note.w}px)`;
+                };
+                grip.onpointerup = () => { if (resize) { resize = null; pushUndoSnapshot(); saveToStorage(); } };
+                // mover
+                let dragging = false, moved = false;
+                el.onpointerdown = ev => { ev.stopPropagation(); noteSel = note.id; applyNoteSel(); dragging = true; moved = false; el.setPointerCapture(ev.pointerId); };
+                el.onpointermove = ev => {
                     if (!dragging) return;
-                    const rect = pageSheet.getBoundingClientRect();
-                    note.x = Math.max(5, Math.min(95, ((ev.clientX - rect.left) / rect.width) * 100));
-                    note.y = Math.max(4, Math.min(96, ((ev.clientY - rect.top) / rect.height) * 100));
-                    el.style.left = `${note.x}%`;
-                    el.style.top = `${note.y}%`;
-                });
-
-                el.addEventListener('pointerup', () => {
-                    if (dragging) {
-                        dragging = false;
-                        saveToStorage(false);
-                    }
-                });
-
+                    const r = pageSheet.getBoundingClientRect();
+                    note.x = Math.max(0, Math.min(100, (ev.clientX - r.left) / r.width * 100));
+                    note.y = Math.max(0, Math.min(100, (ev.clientY - r.top) / r.height * 100));
+                    el.style.left = note.x + '%'; el.style.top = note.y + '%'; moved = true;
+                };
+                el.onpointerup = () => { if (dragging) { dragging = false; if (moved) { pushUndoSnapshot(); saveToStorage(); } } };
+                el.ondblclick = () => editNote(note);
                 notesLayer.appendChild(el);
             });
+            applyNoteSel();
         }
 
         // ==========================================
@@ -1105,35 +1142,23 @@
             }
 
             // Viñetas
-            strokePanels(ctx, (page.panels || []).map(toPoly));
+            { const polys = (page.panels || []).map(toPoly); strokePanels(ctx, polys); drawPanelInfo(ctx, polys, 1); }
 
             // Notas / Globos renderizados en la imagen exportada
-            if (page.notes && page.notes.length > 0) {
-                ctx.font = 'bold 24px "Comic Neue", sans-serif';
-                ctx.textAlign = 'center';
-                ctx.textBaseline = 'middle';
-                for (const n of page.notes) {
-                    const nx = (n.x / 100) * CANVAS_W;
-                    const ny = (n.y / 100) * CANVAS_H;
-                    const metrics = ctx.measureText(n.text);
-                    const boxW = Math.min(CANVAS_W * 0.45, metrics.width + 36);
-                    const boxH = 48;
-
-                    ctx.fillStyle = n.type === 'sfx' ? '#fde68a' : '#ffffff';
-                    ctx.strokeStyle = '#1c1917';
-                    ctx.lineWidth = 3;
-                    ctx.beginPath();
-                    if (n.type === 'bubble') {
-                        ctx.roundRect(nx - boxW / 2, ny - boxH / 2, boxW, boxH, 24);
-                    } else {
-                        ctx.rect(nx - boxW / 2, ny - boxH / 2, boxW, boxH);
-                    }
-                    ctx.fill();
-                    ctx.stroke();
-
-                    ctx.fillStyle = '#1c1917';
-                    ctx.fillText(n.text, nx, ny, boxW - 20);
-                }
+            for (const n of page.notes || []) {
+                const size = n.size || 22, maxW = n.w || 420;
+                ctx.font = `bold ${size}px "Comic Neue", sans-serif`;
+                ctx.textAlign = 'center'; ctx.textBaseline = 'middle';
+                const lines = n.text.split('\n').flatMap(par => wrapText(ctx, par, maxW - size*1.6, Infinity));
+                const boxW = n.w || Math.min(maxW, Math.max(...lines.map(l => ctx.measureText(l).width)) + size*1.6);
+                const boxH = lines.length * size * 1.25 + size * 0.8, nx = n.x / 100 * CANVAS_W, ny = n.y / 100 * CANVAS_H;
+                ctx.fillStyle = n.type === 'sfx' ? '#fde68a' : '#ffffff'; ctx.strokeStyle = '#1c1917'; ctx.lineWidth = 3;
+                ctx.beginPath();
+                if (n.type === 'bubble') ctx.roundRect(nx - boxW/2, ny - boxH/2, boxW, boxH, Math.min(boxH/2, size*1.4));
+                else ctx.rect(nx - boxW/2, ny - boxH/2, boxW, boxH);
+                ctx.fill(); ctx.stroke();
+                ctx.fillStyle = '#1c1917';
+                lines.forEach((l, i) => ctx.fillText(l, nx, ny - boxH/2 + size*0.4 + size*0.625 + i * size * 1.25));
             }
 
             return out.toDataURL('image/png');
@@ -1279,10 +1304,11 @@
             stampFloat();
             view.slots.forEach((idx, k) => {
                 const page = appState.pages[idx], x0 = k*1000;
+                page.persp = view.persp?.[k] || null;
                 const c = document.createElement('canvas'); c.width = 1000; c.height = CANVAS_H;
                 c.getContext('2d').drawImage(drawCanvas, -x0, 0);
                 page.drawingDataUrl = c.toDataURL('image/png');
-                page.panels = view.panels.map(p => ({ id: p.id, pts: clip(clip(p.pts, 1, 0, x0), -1, 0, -(x0+1000)).map(q => [q[0]-x0, q[1]]) }))
+                page.panels = view.panels.map(p => ({ id: p.id, label: p.label, ord: p.ord, pts: clip(clip(p.pts, 1, 0, x0), -1, 0, -(x0+1000)).map(q => [q[0]-x0, q[1]]) }))
                     .filter(p => p.pts.length > 2 && p.pts.some(q => q[0] > 1) && p.pts.some(q => q[0] < 999));
                 const total = view.slots.length;
                 page.notes = view.notes.filter(n => Math.min(total-1, Math.floor(n.x*total/100)) === k).map(n => ({ ...n, x: n.x*total - k*100 }));
@@ -1301,8 +1327,8 @@
             const imgs = await Promise.all(slots.map(i => loadImg(appState.pages[i].drawingDataUrl)));
             if (token !== loadToken) return;
             const total = slots.length, joined = new Map();
-            view = { slots, panels: [], notes: [] };
-            sel = floating = drag = path = null; activeIndex = index; showDelete();
+            view = { slots, panels: [], notes: [], persp: slots.map(i => appState.pages[i].persp || null) };
+            sel = floating = drag = path = noteSel = pdrag = null; activeIndex = index; showDelete();
             drawCanvas.width = guideCanvas.width = 1000*total;
             drawCanvas.height = guideCanvas.height = CANVAS_H;
             slots.forEach((i, k) => {
@@ -1310,7 +1336,7 @@
                 if (imgs[k]) drawCtx.drawImage(imgs[k], k*1000, 0);
                 (page.panels || []).map(toPoly).forEach(p => {
                     const pts = p.pts.map(q => [q[0]+k*1000, q[1]]), old = joined.get(p.id);
-                    joined.set(p.id, { id: p.id, pts: old ? hull(old.pts.concat(pts)) : pts });
+                    joined.set(p.id, { ...(old || p), pts: old ? hull(old.pts.concat(pts)) : pts });
                 });
                 (page.notes || []).forEach(n => view.notes.push({ ...n, x: (n.x + k*100)/total }));
             });
@@ -1326,6 +1352,12 @@
             pageSheet.style.aspectRatio = 'auto';
             pageSheet.style.width = w * zoom + 'px';
             pageSheet.style.height = w * zoom / ratio + 'px';
+            notesLayer.style.setProperty('--u', (w * zoom / drawCanvas.width).toFixed(4));
+            // al acercar, deja margen alrededor para poder llevar el borde de la hoja al centro
+            let wrap = document.getElementById('pan-area');
+            if (!wrap) { wrap = document.createElement('div'); wrap.id = 'pan-area'; pageSheet.replaceWith(wrap); wrap.appendChild(pageSheet); }
+            wrap.style.width = zoom > 1.02 ? w * zoom + box.clientWidth + 'px' : '';
+            wrap.style.height = zoom > 1.02 ? w * zoom / ratio + box.clientHeight + 'px' : '';
         }
         function updatePageIndicator() {
             const i = appState.currentPageIndex;
@@ -1421,7 +1453,9 @@
             if (appState.showGuides) for (let x = 0; x < W; x += 1000) { g.strokeRect(x+40, 50, 920, 1314); g.strokeRect(x+85, 106, 830, 1202); }
             if (W > 1000) { g.setLineDash([8,6]); g.beginPath(); g.moveTo(1000, 0); g.lineTo(1000, CANVAS_H); g.stroke(); }
             g.restore();
+            drawPersp(g);
             strokePanels(g, view.panels);
+            drawPanelInfo(g, view.panels, view.slots.length);
             if (appState.showSpine) view.slots.forEach((idx, k) => {
                 const right = appState.rtl ? idx % 2 === 0 : idx % 2 === 1; // idx 0 = página 1
                 const x = k*1000 + (right ? 960 : 0);
@@ -1469,7 +1503,7 @@
                     if (touches.size === 2) {
                         // cancela el trazo que empezó con el primer dedo
                         if (isDrawing) drawCtx.putImageData(undoStack[undoStack.length-1].img, 0, 0);
-                        isDrawing = false; splitStart = null; drag = null; path = null; renderGuidesAndPanels();
+                        isDrawing = false; splitStart = null; drag = path = pdrag = null; renderGuidesAndPanels();
                         pinch = pinchState(); panning = null; e.stopPropagation();
                     } else if (touches.size > 2) { pinch = panning = null; e.stopPropagation(); }
                     else if (penSeen) { panning = { x: e.clientX, y: e.clientY }; e.stopPropagation(); }
@@ -1496,7 +1530,11 @@
         const corners = b => [[b.x,b.y], [b.x+b.w,b.y], [b.x+b.w,b.y+b.h], [b.x,b.y+b.h]];
         const insidePoly = (pts, x, y) => pts.reduce((v, a, i) => { const b = pts[(i+1)%pts.length]; return (a[1] > y) !== (b[1] > y) && x < a[0] + (y-a[1])*(b[0]-a[0])/(b[1]-a[1]) ? !v : v; }, false);
         const selectedBox = () => floating ? floating.box : sel ? bounds(sel.pts) : null;
-        const showDelete = () => document.getElementById('btn-delete-sel').classList.toggle('hidden', !sel && !floating);
+        function showDelete() {
+            const bar = document.getElementById('btn-delete-sel');
+            bar.classList.toggle('hidden', !sel && !floating);
+            bar.querySelectorAll('.panel-only').forEach(b => b.classList.toggle('hidden', !!floating));
+        }
 
         function editDown(pt) {
             const box = selectedBox(), r = 22 * drawCanvas.width / drawCanvas.getBoundingClientRect().width;
@@ -1634,9 +1672,9 @@
         const toggleHelp = () => document.getElementById('help').classList.toggle('hidden');
         window.addEventListener('keydown', e => {
             if (e.ctrlKey || e.metaKey || e.altKey || /INPUT|TEXTAREA/.test(e.target.tagName)) return;
-            if (['file-confirm', 'note-modal', 'script-modal', 'export-modal', 'overview'].some(id => !document.getElementById(id).classList.contains('hidden'))) return;
+            if (['label-box', 'file-confirm', 'note-modal', 'script-modal', 'export-modal', 'overview'].some(id => !document.getElementById(id).classList.contains('hidden'))) return;
             const key = e.key.toLowerCase();
-            const tools = { 1: 'soft-pencil', 2: 'hard-pencil', 3: 'pen', 4: 'brush', e: 'eraser', r: 'rect', m: 'move', l: 'lasso', n: 'note' };
+            const tools = { 1: 'soft-pencil', 2: 'hard-pencil', 3: 'pen', 4: 'brush', e: 'eraser', r: 'rect', m: 'move', l: 'lasso', n: 'note', p: 'persp' };
             const sizes = ['S', 'M', 'L'], i = sizes.indexOf(currentSize);
             if (tools[key]) selectTool(tools[key]);
             else if (key === 'c') toggleSplitMode();
@@ -1835,6 +1873,124 @@
             });
             box.addEventListener('touchcancel', () => tap = null);
         });
+
+        // ===== Numeración y etiquetas de viñetas =====
+        const slotOf = (p, n) => Math.max(0, Math.min(n-1, Math.floor(p.pts.reduce((a, q) => a+q[0], 0) / p.pts.length / 1000)));
+        // Orden de lectura: por filas, de derecha a izquierda en manga. Si hay orden manual en todas, se respeta.
+        function readingOrder(group) {
+            if (group.every(p => typeof p.ord === 'number')) return [...group].sort((a, b) => a.ord - b.ord);
+            const items = group.map(p => ({ p, b: bounds(p.pts) })).sort((a, b) => a.b.y - b.b.y);
+            const rows = [];
+            for (const it of items) {
+                const row = rows.find(r => it.b.y < r.bottom - 40 && it.b.y >= r.top - 40);
+                if (row) { row.items.push(it); row.bottom = Math.min(row.bottom, it.b.y + it.b.h); }
+                else rows.push({ items: [it], top: it.b.y, bottom: it.b.y + it.b.h });
+            }
+            const dir = appState.rtl ? -1 : 1;
+            return rows.flatMap(r => r.items.sort((a, b) => dir * (a.b.x + a.b.w/2 - b.b.x - b.b.w/2)).map(i => i.p));
+        }
+        const groupsOf = (panels, n) => Array.from({ length: n }, (_, k) => readingOrder(panels.filter(p => slotOf(p, n) === k)));
+        function moveOrder(delta) {
+            if (!sel) return;
+            const group = groupsOf(view.panels, view.slots.length)[slotOf(sel, view.slots.length)];
+            const i = group.indexOf(sel), j = i + delta;
+            if (j < 0 || j >= group.length) return;
+            [group[i], group[j]] = [group[j], group[i]];
+            group.forEach((p, k) => p.ord = k);
+            changedPanels();
+        }
+        function wrapText(ctx, text, maxW, max = 3) {
+            const lines = []; let line = '';
+            for (const w of text.split(' ')) {
+                if (line && ctx.measureText(line + ' ' + w).width > maxW) { lines.push(line); line = w; } else line = line ? line + ' ' + w : w;
+            }
+            return [...lines, line].slice(0, max);
+        }
+        function drawPanelInfo(ctx, panels, n) {
+            if (appState.showNumbers === false) return;
+            ctx.save(); ctx.textAlign = 'center'; ctx.textBaseline = 'middle';
+            groupsOf(panels, n).forEach(group => group.forEach((p, k) => {
+                const b = bounds(p.pts), cx = b.x + b.w/2, cy = b.y + b.h/2;
+                const v = p.pts.reduce((m, q) => q[0] + q[1] < m[0] + m[1] ? q : m);
+                const d = Math.hypot(cx - v[0], cy - v[1]) || 1, bx = v[0] + (cx - v[0]) / d * 40, by = v[1] + (cy - v[1]) / d * 40;
+                ctx.fillStyle = '#f59e0b'; ctx.strokeStyle = '#1c1917'; ctx.lineWidth = 3;
+                ctx.beginPath(); ctx.arc(bx, by, 22, 0, 7); ctx.fill(); ctx.stroke();
+                ctx.fillStyle = '#1c1917'; ctx.font = 'bold 26px sans-serif'; ctx.fillText(k + 1, bx, by + 1);
+                if (!p.label) return;
+                ctx.font = '24px sans-serif';
+                const lines = wrapText(ctx, p.label, Math.max(120, b.w * 0.75)), h = lines.length * 28 + 10;
+                // borde inferior de la viñeta justo en el centro, para que el texto no se salga en diagonales
+                let bottom = b.y;
+                p.pts.forEach((a, i) => { const c = p.pts[(i+1) % p.pts.length]; if ((a[0] - cx) * (c[0] - cx) <= 0 && a[0] !== c[0]) bottom = Math.max(bottom, a[1] + (c[1] - a[1]) * (cx - a[0]) / (c[0] - a[0])); });
+                const w = Math.max(...lines.map(l => ctx.measureText(l).width)) + 16, top = bottom - h - 10;
+                ctx.fillStyle = 'rgba(255,255,255,.85)'; ctx.fillRect(cx - w/2, top, w, h);
+                ctx.fillStyle = '#1c1917';
+                lines.forEach((l, i) => ctx.fillText(l, cx, top + 19 + i * 28));
+            }));
+            ctx.restore();
+        }
+        const SHOTS = ['Plano general', 'Plano medio', 'Primer plano', 'Detalle', 'Picado', 'Contrapicado'];
+        const labelInput = () => document.getElementById('label-input');
+        function editLabel() {
+            if (!sel) return;
+            labelInput().value = sel.label || '';
+            document.getElementById('label-box').classList.remove('hidden');
+            labelInput().focus();
+        }
+        function pickShot(shot) {
+            const parts = labelInput().value.split(' · ').filter(Boolean);
+            if (SHOTS.includes(parts[0])) parts.shift();
+            labelInput().value = [shot, ...parts].join(' · ');
+            labelInput().focus();
+        }
+        function closeLabel() { document.getElementById('label-box').classList.add('hidden'); }
+        function saveLabel() {
+            if (sel) sel.label = labelInput().value.trim();
+            closeLabel(); changedPanels();
+        }
+        window.addEventListener('DOMContentLoaded', () => drawCanvas.addEventListener('dblclick', () => { if (currentTool === 'move' && sel) editLabel(); }));
+
+        // ===== Guías de perspectiva: horizonte y puntos de fuga (no salen al exportar) =====
+        let pdrag = null;
+        const baseSelectTool = selectTool;
+        selectTool = t => { baseSelectTool(t); document.getElementById('persp-bar').classList.toggle('hidden', currentTool !== 'persp'); };
+        const rawPt = e => { const r = drawCanvas.getBoundingClientRect(); return [(e.clientX - r.left) * drawCanvas.width / r.width, (e.clientY - r.top) * CANVAS_H / r.height]; };
+        const edge = v => Math.max(30, Math.min(970, v)); // el punto de fuga puede estar fuera de la hoja: se muestra en el borde
+        function setPersp(m) {
+            const k = Math.max(0, view.slots.indexOf(activeIndex));
+            view.persp[k] = m === 1 ? { m, hy: 600, vx: [500] } : m === 2 ? { m, hy: 600, vx: [-350, 1350] } : null;
+            renderGuidesAndPanels(); saveToStorage();
+        }
+        function perspDown(e) {
+            const [x, y] = rawPt(e), k = Math.max(0, Math.min(view.slots.length-1, Math.floor(x / 1000))), p = view.persp[k];
+            if (!p) return;
+            const r = 30 * drawCanvas.width / drawCanvas.getBoundingClientRect().width, lx = x - k*1000;
+            const i = p.vx.findIndex(v => Math.hypot(edge(v) - lx, p.hy - y) < r);
+            if (i >= 0) pdrag = { p, k, vp: i }; else if (Math.abs(y - p.hy) < r) pdrag = { p, k, vp: -1 }; else return;
+            drawCanvas.setPointerCapture(e.pointerId);
+        }
+        function perspMove(e) {
+            const [x, y] = rawPt(e), { p, k, vp } = pdrag;
+            if (vp >= 0) p.vx[vp] = Math.max(-4000, Math.min(5000, x - k*1000));
+            else p.hy = Math.max(0, Math.min(CANVAS_H, y));
+            renderGuidesAndPanels();
+        }
+        function drawPersp(g) {
+            (view.persp || []).forEach((p, k) => {
+                if (!p) return;
+                g.save(); g.beginPath(); g.rect(k*1000, 0, 1000, CANVAS_H); g.clip(); g.translate(k*1000, 0);
+                const targets = [];
+                for (let t = 0; t <= 1000; t += 80) targets.push([t, 0], [t, CANVAS_H]);
+                for (let t = 0; t <= CANVAS_H; t += 100) targets.push([0, t], [1000, t]);
+                g.strokeStyle = 'rgba(147,51,234,.3)'; g.lineWidth = 1.5; g.beginPath();
+                p.vx.forEach(v => targets.forEach(([tx, ty]) => { g.moveTo(v, p.hy); g.lineTo(v + (tx - v) * 4, p.hy + (ty - p.hy) * 4); }));
+                g.stroke();
+                g.strokeStyle = g.fillStyle = 'rgba(147,51,234,.9)'; g.lineWidth = 3;
+                g.beginPath(); g.moveTo(0, p.hy); g.lineTo(1000, p.hy); g.stroke();
+                p.vx.forEach(v => { g.beginPath(); g.arc(edge(v), p.hy, 15, 0, 7); g.fill(); });
+                g.restore();
+            });
+        }
 
         // ===== Vista general =====
         async function openOverview() {
